@@ -1,8 +1,8 @@
-# 01 - Database Schema
+# Database schema
 
 Status: REVISED - review round 1 incorporated, pending approval
 
-This blueprint defines every table in the rewrite. It covers the whole current app (all 22 tables in `models.py`) plus the launch additions (F1 stock/ordering, F2 units), and reserves room for post-launch work (Schedules, F5, F4). Behavior and screens live in 05-09 and 12. This document covers only the data and the rules that protect it.
+This blueprint defines every table in the rewrite. It covers the whole current app (all 22 tables in `models.py`) plus the launch additions (F1 stock/ordering, F2 units), and reserves room for post-launch work (Schedules, F5, F4). The [blueprint index](README.md#9-blueprint-index) lists the documents covering behavior and screens. This document covers only the data and the rules that protect it.
 
 Section 9 maps every current table and notable column to where it ends up, so you can check that nothing is missing.
 
@@ -14,7 +14,7 @@ Section 9 maps every current table and notable column to where it ends up, so yo
 
 | Notation | Stored as | Meaning |
 |----------|-----------|---------|
-| `id` | INTEGER PK | Internal key. Never leaves the server (00 section 5.1). |
+| `id` | INTEGER PK | Internal key. Never leaves the server ([overview section 5.1](README.md#51-identity-and-urls)). |
 | `public_id` | TEXT(10), unique | Random lowercase code (for example `k3f9x2qa7m`) for records that have no name or date. Not sequential. |
 | `name` | TEXT, `COLLATE NOCASE`, unique | Trimmed before saving. Uniqueness ignores case. |
 | `slug` | TEXT, unique | Generated from the name, with a `-2`/`-3` suffix only if two names produce the same slug. |
@@ -38,7 +38,7 @@ Most tables include one or more of these groups instead of repeating them:
 ### 1.3 Database settings (set on every connection)
 
 - `PRAGMA foreign_keys = ON`: SQLite ignores foreign keys unless this is on, so every delete rule in section 8 depends on it.
-- `PRAGMA journal_mode = WAL`, `busy_timeout = 5000`, `synchronous = NORMAL`. Rationale in 11.
+- `PRAGMA journal_mode = WAL`, `busy_timeout = 5000`, `synchronous = NORMAL`. See the deployment blueprint for the rationale.
 
 ---
 
@@ -61,7 +61,7 @@ Most tables include one or more of these groups instead of repeating them:
 | `to_base` | REAL | How many base units in one of this unit (for example `cup` = 236.588 ml) |
 | `display_name`, `plural_name` | TEXT | |
 
-- The old **baking measurements** (3/4 cup, 1/3 cup and so on) stop being separate units. A user enters `3/4` with `cup`, and the amount is stored exactly. The display engine (05) turns stored amounts back into kitchen fractions.
+- The old **baking measurements** (3/4 cup, 1/3 cup and so on) stop being separate units. A user enters `3/4` with `cup`, and the amount is stored exactly. The display engine in `recipes-ingredients.md` turns stored amounts back into kitchen fractions.
 - The old **Baking Measurements Conversion** stays as the user sees it today: **one reference measurement per ingredient**, for example "1 tbsp of dried basil weighs 2.1 g" or "1 cup of honey weighs 12 oz". It can be entered in either direction, using any volume unit and any weight unit. From that single measurement the app works out every other size (tsp, cup, qt, fl oz to g, oz, lb, kg). It does three jobs:
   1. **Costing:** an item sold by weight (a 1.5 lb tub) but used by volume (tbsp) gets a real cost per tbsp.
   2. **Metric view:** volume recipes can be shown fully in weights.
@@ -81,7 +81,7 @@ The US/Metric toggle only changes how the canonical amount is **displayed**. The
 
 - Same dimension: always convertible.
 - Weight to volume or back: only if the ingredient (or batch) has a reference measurement.
-- **Ounces are never ambiguous.** `oz` (weight) and `fl_oz` (volume) are separate units, and every unit picker labels them "oz (weight)" and "fl oz (volume)". Old data that says just "oz" is listed for review during the data move (13), not guessed.
+- **Ounces are never ambiguous.** `oz` (weight) and `fl_oz` (volume) are separate units, and every unit picker labels them "oz (weight)" and "fl oz (volume)". Old data that says just "oz" is listed for review during the data move, not guessed.
 - **No automatic water assumption.** The conversion popup offers a "Fill in as water (1 cup = 8.35 oz weight)" shortcut for thin liquids. It saves an ordinary measurement the user can see and change, so nothing is assumed silently.
 - Count to weight/volume: only through a custom unit such as "1 each = 50 g".
 - **No silent fallbacks.** Today an impossible conversion quietly counts as 1:1, which gives wrong costs. In the rewrite the line is marked "Can't price: no conversion for Dried Basil" with two actions: **Add conversion** (opens a popup to enter the measurement, which applies to every recipe that uses the ingredient) or **Leave out of cost** (sets the line's `exclude_from_cost`). Totals show a warning while any line is unpriced or excluded.
@@ -210,7 +210,7 @@ A recipe that uses part of another batch (old `recipe_batch_portions`).
 A batch is a recipe made at a set yield, with labor and scale options. Each recipe has **at most one batch**, and that batch covers every size through the scale slider (below). The batch takes its name and slug from the recipe and follows it on rename, so [NAMED] does not apply: `name`/`slug` are not stored on the batch. The slug alias for old batch URLs comes from the recipe's alias.
 | Column | Type | Notes |
 |--------|------|-------|
-| `recipe_id` | -> recipes, **unique** | Block. If the current data has two batches on one recipe, the data migration (13) lists them for you to merge or keep as a scale |
+| `recipe_id` | -> recipes, **unique** | Block. If the current data has two batches on one recipe, the data migration lists them for you to merge or keep as a scale |
 | `category_id` | -> categories | Detach |
 | `yield_mode` | enum fixed/variable | Replaces `variable_yield` |
 | `yield_dimension` | enum mass/volume/count | |
@@ -229,7 +229,7 @@ A batch is a recipe made at a set yield, with labor and scale options. Each reci
 - Snaps to: 1/16, 1/8, 1/4, 1/3, 1/2, 2/3, 3/4, 1, 1.5, 2, 3, 4, 5, 6, 7, 8.
 - Between snap points it moves in steps of 1/16 below 1x and 1/4 above 1x.
 - These lists live in code, not in the database. The chosen size is stored on the task as an exact fraction.
-- Scaled amounts are shown in kitchen terms (05): US volumes as fractions (1 1/2 cups, 3/4 tsp), with **1/4 tsp as the smallest step** (anything smaller shows as "less than 1/4 tsp" with the exact weight beside it). Decimal amounts (weights, metric) are rounded to one decimal place.
+- Scaled amounts are shown in kitchen terms (see `recipes-ingredients.md`): US volumes as fractions (1 1/2 cups, 3/4 tsp), with **1/4 tsp as the smallest step** (anything smaller shows as "less than 1/4 tsp" with the exact weight beside it). Decimal amounts (weights, metric) are rounded to one decimal place.
 
 ### `dishes` [STD] [NAMED] [ARCH]
 | Column | Type | Notes |
@@ -244,7 +244,7 @@ Old `dish_batch_portions`. Same columns and rules as `recipe_sub_batches`, with 
 ### `dish_ingredients` [STD] [PUB]
 Old `dish_ingredient_portions`. `dish_id` (cascade), `ingredient_id` (block), `qty`/`entered_*`, `prep_note`, `exclude_from_cost`, `position`. Like recipe lines, the same ingredient may appear twice.
 
-> Costing fix: today a dish ignores the cost of a batch's own sub-batches, while a recipe includes it. In the rewrite one costing service is used everywhere (06).
+> Costing fix: today a dish ignores the cost of a batch's own sub-batches, while a recipe includes it. In the rewrite one costing service is used everywhere (see `dishes-batches.md`).
 
 ---
 
@@ -287,7 +287,7 @@ The labels inventory items are counted in: Quart, Pan, Bag, 1/6 Pan... (old `par
 | `par_level` | qty | In count units (thousandths), for example 2.5 pans = `2500` |
 | `count_unit_mode` | enum self/batch_fraction/fixed | Old `par_unit_equals_type` values `par_unit_itself` / `auto` / `custom` |
 | `count_unit_qty`, `count_unit_entered_amount`, `count_unit_entered_unit` | | `fixed` mode: how much one count unit holds (old `par_unit_equals_amount/unit`) |
-| `department_id` | | **Not added at launch.** Future departments (00 section 5.1) will add this column |
+| `department_id` | | **Not added at launch.** Future departments ([overview section 5.1](README.md#51-identity-and-urls)) will add this column |
 
 ### `inventory_days` [STD]
 | Column | Type | Notes |
@@ -433,7 +433,7 @@ The ledger. Every change to stock on hand is one row.
 The **order guide** itself is not stored. It works like the daily inventory par system and is calculated live:
 - An ingredient appears when its stock is **at or below par, or within the near-par margin** (per-ingredient percent, otherwise the global `order_near_par_percent`, default 10%).
 - `order_override = force` adds an item that is above par, and `skip` removes one that is below par.
-- The suggested amount is enough to get back to par, rounded up to whole packs of the preferred vendor item (or single items when the pack is breakable). It is grouped by vendor. "Create order from guide" saves it as a draft `purchase_order` (12).
+- The suggested amount is enough to get back to par, rounded up to whole packs of the preferred vendor item (or single items when the pack is breakable). It is grouped by vendor. "Create order from guide" saves it as a draft `purchase_order` (see `stock-ordering.md`).
 
 ---
 
@@ -485,9 +485,9 @@ Only the monthly total is stored. The Utilities page shows both the monthly tota
 - **`scheduled_jobs`** [STD] [NAMED]: `job_type`, `settings json`, `schedule` (cron-style text), `enabled`, `next_run_at`, `last_run_at`. Built with the Schedules page (D17).
 - **`job_runs`** [PUB]: `job_id`, `started_at`, `finished_at`, `status` (running/succeeded/failed), `summary`, `log` (trimmed). Read-only.
 - **`secrets`**: `key`, `ciphertext`, `updated_at`. Encrypted with an app-wide key from the environment. Never returned to the browser (F4, F5).
-- **`price_sync_definitions`** [STD] [NAMED]: `vendor_id`, `steps json`, `credential_secret_key`, `match_rules json` (F5, designed in 14).
+- **`price_sync_definitions`** [STD] [NAMED]: `vendor_id`, `steps json`, `credential_secret_key`, `match_rules json` (F5, see [design decision R01](design-decisions.md)).
 - **Backup targets** (F4): a Schedules job type whose settings point to a secret. No extra table expected.
-- **Auth sessions**: 02 may add a table for sign-out and revoking tokens.
+- **Auth sessions**: The authentication blueprint may add a table for sign-out and revoking tokens.
 
 Removed: `migrations_applied` (replaced by Alembic's own `alembic_version` table).
 
@@ -495,7 +495,7 @@ Removed: `migrations_applied` (replaced by Alembic's own `alembic_version` table
 
 ## 8. Delete and archive rules
 
-Every relationship uses one of four rules. Section 00 5.2 describes what the user sees.
+Every relationship uses one of four rules. [Overview section 5.2](README.md#52-crud-and-cross-domain-dependencies) describes what the user sees.
 
 | Rule | Meaning | "Delete this only" | "Delete with dependents" |
 |------|---------|--------------------|--------------------------|
@@ -607,4 +607,4 @@ Things the current app keeps outside the database stay outside it: backups (file
 - **Order guide:** par-based like daily inventory. Near or below par is listed, and you can force-add or skip items.
 - Accepted as suggested: tiny-fraction money, several vendor options per ingredient, employees without sign-in, inactive vs archived, history never erased, order guide calculated live.
 
-_No open questions remain for 01._
+_No open questions remain for the database schema._

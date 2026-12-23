@@ -1,6 +1,6 @@
-# 99 - Feature Backlog
+# Feature backlog
 
-Features and domains that are NOT in the current code. Each one gets a short entry here first, so the schema (01) and navigation (04) can plan for it. Full design happens in the section listed under "Lands in".
+Features and domains that are NOT in the current code. Each one gets a short entry here first, so the [database schema](database-schema.md) and frontend architecture can plan for it. Full design happens in the section listed under "Lands in".
 
 ## Entry template
 
@@ -16,7 +16,7 @@ Features and domains that are NOT in the current code. Each one gets a short ent
 
 - **What:** Keep track of how much of each ingredient is on hand. Set a par (target) level per ingredient. Generate an **order guide** for each vendor that shows what to order to get back up to par. Stock goes down automatically when prep tasks or batches are completed.
 - **Who:** Manager (order guide, receiving), Admin (setup). Employees affect stock indirectly by finishing tasks.
-- **Lands in:** new `12-stock-ordering.md`. The schema is planned in 01 from the start.
+- **Lands in:** `stock-ordering.md`. The [database schema](database-schema.md) covers stock and ordering from the start.
 - **Touches data:** yes. New tables.
 - **Priority:** **Launch (D15)**
 
@@ -29,15 +29,15 @@ Features and domains that are NOT in the current code. Each one gets a short ent
   - **Per-task override:** each task can be set to *Use global setting* (default), *Always remove*, or *Never remove*.
   - **Only tasks linked to a batch or recipe can affect stock.** Janitorial and general tasks have nothing to remove, and the stock options are hidden for them.
   - If a finished task is edited (for example, a different scale) or deleted, its stock movements are adjusted or reversed to match.
-- This needs a **vendor item** concept: what a vendor sells (SKU, pack size, case price), linked to an ingredient. F5 needs the same thing, so it is designed once in 01.
+- This needs a **vendor item** concept: what a vendor sells (SKU, pack size, case price), linked to an ingredient. F5 needs the same thing, so it is designed once in the [database schema](database-schema.md).
 - Possible later addition: orders/purchase orders (placed, then received), so that receiving an order adds stock automatically.
 
 ## F2: US / Metric unit system
 
 - **What:** A proper unit engine that replaces the inventory "backing measurements converter". Recipes and scaled batches can be shown in US or Metric with a toggle.
 - **Who:** Everyone (display preference). Admin sets the default.
-- **Lands in:** 01 (how quantities are stored) and 05 (the engine and the UI).
-- **Touches data:** yes. **This is foundational and must be decided in 01**, because it affects every quantity column.
+- **Lands in:** [database schema](database-schema.md) for storage and `recipes-ingredients.md` for calculations and display.
+- **Touches data:** yes. **This is foundational and must be decided in the database schema**, because it affects every quantity column.
 - **Priority:** **Launch (D15).** F1 depends on it.
 
 **Design notes**
@@ -51,14 +51,14 @@ Features and domains that are NOT in the current code. Each one gets a short ent
 
 - **What:** Reach the app from anywhere with no port forwarding, using iroh. A browser connects through a **WASM client page hosted on GitHub Pages**.
 - **Who:** Admin and Managers, remotely.
-- **Lands in:** new `13-remote-access.md`. It also constrains 02 (auth) and 04 (the frontend data layer) **now**.
+- **Lands in:** `remote-access.md`. It also constrains authentication and the frontend data layer **now**.
 - **Touches data:** a little (node identity/keys, which devices are allowed).
 - **Priority:** Later (D18). The design accommodates it now.
 
 **Design notes and impact on earlier decisions**
-- If the app runs from a GitHub Pages origin, it is **no longer the same origin as the Pi**. Requests travel over an iroh connection instead of normal HTTP from the browser. This affects two choices made in 00:
-  1. **Frontend:** every API call and SSE stream goes through one API client layer that can **swap its transport** (normal `fetch` locally, an iroh-backed transport remotely). No `fetch()` calls scattered through the code. This will be written into 04.
-  2. **Auth:** cookies may not work across a custom transport. Auth will accept **either** an HttpOnly cookie (local) **or** a bearer token in a header (remote client). This will be written into 02.
+- If the app runs from a GitHub Pages origin, it is **no longer the same origin as the Pi**. Requests travel over an iroh connection instead of normal HTTP from the browser. This affects two choices from the [overview](README.md):
+  1. **Frontend:** every API call and SSE stream goes through one API client layer that can **swap its transport** (normal `fetch` locally, an iroh-backed transport remotely). No `fetch()` calls scattered through the code. This will be covered in `frontend-architecture.md`.
+  2. **Auth:** cookies may not work across a custom transport. Auth will accept **either** an HttpOnly cookie (local) **or** a bearer token in a header (remote client). This will be covered in `authentication.md`.
 - SSE needs a streaming path over iroh. The browser's `EventSource` won't work there, so the client uses a fetch-stream-based SSE reader that works with both transports.
 - Iroh in the browser can only connect through relays (no direct hole-punching). This will be noted for latency.
 
@@ -66,23 +66,23 @@ Features and domains that are NOT in the current code. Each one gets a short ent
 
 - **What:** Back up the whole database to any S3-compatible storage on a custom schedule, and restore from a chosen backup. The design will follow the approach of the user's other app that already does this.
 - **Who:** Admin.
-- **Lands in:** 09 (as a job type on the Schedules page) and 11 (runtime).
+- **Lands in:** `admin-utilities.md` for the Schedules page and `deployment.md` for the runtime.
 - **Touches data:** yes. Backup settings and a backup history log. The timing and run history come from the generic Schedules system (D17).
 - **Priority:** Later (D18).
 
 **Design notes**
-- The scheduler (APScheduler) runs inside the app process. That is safe because 00 commits to a single process.
+- The scheduler (APScheduler) runs inside the app process. That is safe because the [overview](README.md) commits to a single process.
 - Backups use SQLite's **online backup API** (or `VACUUM INTO`). Copying the file directly is not safe in WAL mode and can produce a corrupt backup.
 - Restore: download the backup, check its integrity and Alembic version, pause writes, swap the file, run migrations, then reconnect. Restoring an older backup has to migrate it forward.
 - S3 credentials are encrypted at rest (see "Secrets" below).
-- Memory: `boto3` is heavy for a Pi 3. A lighter S3 client will be evaluated in 11.
+- Memory: `boto3` is heavy for a Pi 3. A lighter S3 client will be evaluated in the deployment blueprint.
 - Optional retention policy (keep the last N backups, or N days).
 
 ## F5: Vendor price sync (headless browser)
 
 - **What:** Neither vendor offers an API. A headless browser (Playwright) logs into the vendor's ordering site and pulls item prices. Admins **build the steps inside the app** (go to page, fill in login, click, wait, read price) so it works with any vendor's web ordering platform.
 - **Who:** Admin (builds the steps). Managers see the updated prices.
-- **Lands in:** new `14-vendor-price-sync.md`. Scheduled through the Schedules page (D17).
+- **Lands in:** `vendor-price-sync.md`. Scheduled through the Schedules page (D17).
 - **Touches data:** yes. Sync definitions (steps), vendor credentials, and price history linked to vendor items (shared with F1). Run history comes from the Schedules system.
 - **Priority:** Right after F1 (D16). **Bundled in the app**, 64-bit images only (D10).
 
@@ -98,9 +98,9 @@ Features and domains that are NOT in the current code. Each one gets a short ent
 
 ## Cross-cutting needs these features create
 
-- **Encrypted secrets storage** (F4 S3 keys, F5 vendor logins). One app-wide encryption key comes from the environment, and secrets are never sent back to the browser after they are saved. Belongs in 01/02.
-- **Background jobs** (F4 backups, F5 price pulls, email reports, future jobs). One in-process scheduler behind a generic **Administration > Schedules** page, with job types, per-job settings, enable/disable, run now, and run history (D17). UI in 09, runtime in 11.
-- **Vendor items** (F1, F5). Designed once in 01.
+- **Encrypted secrets storage** (F4 S3 keys, F5 vendor logins). One app-wide encryption key comes from the environment, and secrets are never sent back to the browser after they are saved. See the [database schema](database-schema.md) and authentication blueprint.
+- **Background jobs** (F4 backups, F5 price pulls, email reports, future jobs). One in-process scheduler behind a generic **Administration > Schedules** page, with job types, per-job settings, enable/disable, run now, and run history (D17). See `admin-utilities.md` for the UI and `deployment.md` for the runtime.
+- **Vendor items** (F1, F5). Designed once in the [database schema](database-schema.md).
 
 ## Open questions
 
